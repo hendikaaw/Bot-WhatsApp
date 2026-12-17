@@ -1,0 +1,85 @@
+function doPost(e) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const data = JSON.parse(e.postData.contents);
+
+  // 1. TAMBAH TUGAS
+  if (data.action === 'add') {
+    const lastRow = sheet.getLastRow();
+    // Cari ID terbesar agar tidak bentrok setelah ada baris yang dihapus
+    let newId = 1;
+    if (lastRow > 1) {
+      const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues().flat();
+      newId = Math.max(...ids.map(Number).filter(n => !isNaN(n)), 0) + 1;
+    }
+    sheet.appendRow([newId, data.tugas, data.deadline, 'Belum', data.groupId, data.link || '-']);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, id: newId }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 2. TANDAI SELESAI (terkunci per groupId)
+  if (data.action === 'done') {
+    const ids = Array.isArray(data.ids) ? data.ids.map(String) : [String(data.id)];
+    const rows = sheet.getDataRange().getValues();
+    const updated = [];
+    for (let i = 1; i < rows.length; i++) {
+      if (ids.includes(String(rows[i][0])) && String(rows[i][4]) === String(data.groupId)) {
+        sheet.getRange(i + 1, 4).setValue('Selesai');
+        updated.push(String(rows[i][0]));
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: updated.length > 0, updated }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 3. HAPUS TUGAS (terkunci per groupId)
+  if (data.action === 'delete') {
+    const ids = Array.isArray(data.ids) ? data.ids.map(String) : [String(data.id)];
+    const rows = sheet.getDataRange().getValues();
+    const deleted = [];
+    // Loop dari bawah ke atas agar indeks baris tidak bergeser saat dihapus
+    for (let i = rows.length - 1; i >= 1; i--) {
+      if (ids.includes(String(rows[i][0])) && String(rows[i][4]) === String(data.groupId)) {
+        deleted.push(String(rows[i][0]));
+        sheet.deleteRow(i + 1);
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: deleted.length > 0, deleted: deleted.reverse() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 4. EDIT TUGAS (terkunci per groupId)
+  if (data.action === 'edit') {
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(data.id) && String(rows[i][4]) === String(data.groupId)) {
+        if (data.tugas) sheet.getRange(i + 1, 2).setValue(data.tugas);
+        if (data.deadline) sheet.getRange(i + 1, 3).setValue(data.deadline);
+        if (data.link !== undefined) sheet.getRange(i + 1, 6).setValue(data.link || '-');
+        return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: false }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Action tidak dikenal' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// AMBIL SEMUA TUGAS YANG BELUM SELESAI
+function doGet() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  const rows = sheet.getDataRange().getValues().slice(1);
+  const result = rows
+    .filter(r => r[3] === 'Belum')
+    .map(r => ({
+      id: r[0],
+      tugas: r[1],
+      deadline: r[2],
+      groupId: r[4],
+      link: r[5] && r[5] !== '-' ? r[5] : '',
+    }));
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
