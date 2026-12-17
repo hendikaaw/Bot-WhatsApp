@@ -108,7 +108,7 @@ Catatan: Setiap kali mengubah kode Apps Script, klik Deploy -> Manage deployment
 
 
 
-git clone <URL_REPO_GITHUB_ANDA>
+git clone https://github.com/hendikaaw/Bot-WhatsApp/tree/main
 
 cd wa-bot-tugas
 
